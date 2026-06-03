@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MilkyWay Planner 3D</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;color:#dde;font-family:'Segoe UI',sans-serif;height:100vh;overflow:hidden;display:flex;flex-direction:column}
+#app{display:flex;flex:1;overflow:hidden}
+#sidebar{width:260px;min-width:260px;background:#070710;border-right:1px solid #1a1a3a;overflow-y:auto;z-index:10;display:flex;flex-direction:column}
+#sidebar h1{font-size:14px;color:#7ec8e3;padding:12px 14px;border-bottom:1px solid #1a1a3a;letter-spacing:1px}
+.sec{padding:9px 13px;border-bottom:1px solid #0e0e20}
+.sec h3{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#4a6a8a;margin-bottom:7px}
+label{font-size:11px;color:#8ab;display:block;margin-bottom:2px;margin-top:5px}
+input[type=text],input[type=number],input[type=datetime-local],select{width:100%;background:#0a0a18;border:1px solid #252545;color:#dde;padding:5px 7px;border-radius:3px;font-size:12px}
+input:focus,select:focus{outline:none;border-color:#7ec8e3}
+.r2{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.r3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+button{background:#0e2a40;color:#7ec8e3;border:1px solid #1a4a6e;padding:5px 8px;border-radius:3px;font-size:11px;cursor:pointer;margin-top:4px}
+button:hover{background:#1a4a7e;color:#fff}
+button.primary{width:100%;background:#7ec8e3;color:#000;font-weight:bold;font-size:13px;border:none;padding:8px;margin-top:6px}
+button.primary:hover{background:#5ab0d0}
+button.preset{font-size:10px;padding:3px 5px;margin:2px 2px 0 0}
+.cb{display:flex;align-items:center;gap:6px;margin:4px 0;cursor:pointer;font-size:11px;color:#9bc}
+.cb input{accent-color:#7ec8e3}
+#analysis{font-size:11px;line-height:1.9;color:#8bc}
+#analysis .good{color:#4f8}
+#analysis .warn{color:#fa0}
+#analysis .bad{color:#f44}
+.search-r{font-size:11px;color:#5a8;padding:3px 5px;cursor:pointer;border-radius:2px}
+.search-r:hover{background:#0e1e2e}
+#terrain-status{font-size:10px;color:#556;padding:4px 0;font-style:italic}
+
+/* Main content area */
+#content{flex:1;display:flex;flex-direction:column;overflow:hidden}
+#sky-wrap{flex:1;position:relative;min-height:0}
+#sky-wrap canvas{width:100%!important;height:100%!important}
+#info-bar{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.8);padding:5px 12px;font-size:11px;color:#7ab;pointer-events:none;border-top:1px solid #1a2a3a}
+#tooltip{position:absolute;background:rgba(0,0,15,.92);border:1px solid #2a4a8a;border-radius:4px;padding:6px 10px;font-size:11px;color:#eee;pointer-events:none;z-index:15;display:none;line-height:1.7;max-width:200px}
+#loading-overlay{position:absolute;inset:0;background:rgba(0,0,8,.85);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;z-index:20;font-size:13px;color:#7ec8e3}
+#loading-overlay .sub{font-size:11px;color:#5a8;margin-top:4px}
+
+/* Panoramic chart */
+#pano-wrap{height:220px;min-height:220px;background:#020210;border-top:1px solid #1a1a3a;position:relative;overflow:hidden}
+#pano-canvas{width:100%;height:100%}
+#pano-header{position:absolute;top:4px;left:8px;font-size:10px;color:#446;letter-spacing:.5px;pointer-events:none}
+#pano-hint{position:absolute;bottom:4px;right:8px;font-size:10px;color:#334;pointer-events:none}
+#fov-controls{position:absolute;top:4px;right:8px;display:flex;align-items:center;gap:6px;font-size:11px;color:#8ab}
+#fov-controls select{width:auto;padding:2px 5px;font-size:11px}
+</style>
+</head>
+<body>
+<div id="app">
+<!-- SIDEBAR -->
+<div id="sidebar">
+  <h1>🌌 Milky Way Planner</h1>
+
+  <div class="sec">
+    <h3>Presets — Spain</h3>
+    <div>
+      <button class="preset" onclick="setPreset(28.27,-16.64,'Teide, Canaries')">Teide</button>
+      <button class="preset" onclick="setPreset(28.67,-17.84,'La Palma, Canaries')">La Palma</button>
+      <button class="preset" onclick="setPreset(40.34,-0.91,'Teruel, Aragón')">Teruel</button>
+      <button class="preset" onclick="setPreset(38.92,-6.34,'Extremadura')">Extremadura</button>
+      <button class="preset" onclick="setPreset(37.37,-3.00,'Granada Sierra')">Granada</button>
+    </div>
+    <div style="margin-top:5px">
+      <button class="preset" onclick="setPreset(-23.47,-67.76,'Atacama Desert')">Atacama</button>
+      <button class="preset" onclick="setPreset(-22.95,18.83,'Namibia NamibRand')">Namibia</button>
+      <button class="preset" onclick="setPreset(19.82,-155.47,'Mauna Kea, Hawaii')">Mauna Kea</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h3>Location</h3>
+    <input type="text" id="place-search" placeholder="Search place…">
+    <div id="search-results"></div>
+    <div class="r2">
+      <div><label>Latitude</label><input type="number" id="lat" value="28.27" step="0.0001" min="-90" max="90"></div>
+      <div><label>Longitude</label><input type="number" id="lon" value="-16.64" step="0.0001" min="-180" max="180"></div>
+    </div>
+    <div id="terrain-status">Terrain: not loaded</div>
+  </div>
+
+  <div class="sec">
+    <h3>Date &amp; Time</h3>
+    <input type="datetime-local" id="datetime">
+    <label>UTC offset (hrs)</label>
+    <input type="number" id="tz" value="1" step="0.5" min="-12" max="14">
+    <div class="r2" style="margin-top:4px">
+      <button id="btn-now">Now</button>
+      <button id="btn-best">Best tonight ★</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h3>Camera</h3>
+    <label>Focal length (mm)</label>
+    <select id="focal">
+      <option value="14">14mm (ultra-wide)</option>
+      <option value="24" selected>24mm (wide)</option>
+      <option value="35">35mm</option>
+      <option value="50">50mm</option>
+      <option value="85">85mm (short tele)</option>
+    </select>
+    <label>Sensor</label>
+    <select id="sensor">
+      <option value="ff">Full Frame (36×24mm)</option>
+      <option value="apsc">APS-C (23.5×15.6mm)</option>
+      <option value="m43">Micro 4/3 (17.3×13mm)</option>
+    </select>
+  </div>
+
+  <div class="sec">
+    <h3>Layers</h3>
+    <label class="cb"><input type="checkbox" id="l-mw" checked> Milky Way</label>
+    <label class="cb"><input type="checkbox" id="l-stars" checked> Stars</label>
+    <label class="cb"><input type="checkbox" id="l-moon" checked> Moon &amp; Planets</label>
+    <label class="cb"><input type="checkbox" id="l-dso" checked> Deep Sky Objects</label>
+    <label class="cb"><input type="checkbox" id="l-const"> Constellations</label>
+    <label class="cb"><input type="checkbox" id="l-grid"> Alt/Az Grid</label>
+    <label class="cb"><input type="checkbox" id="l-fov" checked> Camera FoV overlay</label>
+  </div>
+
+  <div class="sec">
+    <button class="primary" id="btn-render">▶ Render Scene</button>
+  </div>
+
+  <div class="sec" id="analysis-sec" style="display:none">
+    <h3>Analysis</h3>
+    <div id="analysis"></div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div id="content">
+  <div id="sky-wrap">
+    <div id="loading-overlay">
+      <div>Initializing…</div>
+      <div class="sub" id="loading-sub"></div>
+    </div>
+    <div id="tooltip"></div>
+    <div id="info-bar">Render a scene to begin. Drag to look around · Scroll to zoom.</div>
+  </div>
+  <div id="pano-wrap">
+    <div id="pano-header">360° PANORAMIC PLANNING VIEW — drag the FoV frame to plan your shot</div>
+    <div id="fov-controls">
+      <span>FoV frame:</span>
+      <select id="fov-show">
+        <option value="1">Show</option>
+        <option value="0">Hide</option>
+      </select>
+    </div>
+    <canvas id="pano-canvas"></canvas>
+    <div id="pano-hint">Scroll panorama: hold Shift+drag</div>
+  </div>
+</div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ═══════════════════════════════════════════════════════
+// ASTRONOMY
+// ═══════════════════════════════════════════════════════
+const D2R=Math.PI/180,R2D=180/Math.PI;
+const d2r=d=>d*D2R, r2d=r=>r*R2D, mod360=x=>((x%360)+360)%360;
+
+function julianDate(y,mo,d,h,mn,s,tz){
+  const ut=h+mn/60+s/3600-tz;
+  let Y=y,M=mo; const D=d+ut/24;
+  if(M<=2){Y--;M+=12;}
+  const A=Math.floor(Y/100),B=2-A+Math.floor(A/4);
+  return Math.floor(365.25*(Y+4716))+Math.floor(30.6001*(M+1))+D+B-1524.5;
+}
+function gmst(jd){
+  const T=(jd-2451545)/36525;
+  return mod360(280.46061837+360.98564736629*(jd-2451545)+0.000387933*T*T-T*T*T/38710000);
+}
+function lst(jd,lon){return mod360(gmst(jd)+lon);}
+
+function raDecToAltAz(ra,dec,lat,jd,lon){
+  const L=lst(jd,lon), ha=mod360(L-ra);
+  const laR=d2r(lat),deR=d2r(dec),haR=d2r(ha);
+  const sA=Math.sin(deR)*Math.sin(laR)+Math.cos(deR)*Math.cos(laR)*Math.cos(haR);
+  const alt=Math.asin(Math.max(-1,Math.min(1,sA)));
+  const cAz=(Math.sin(deR)-Math.sin(alt)*Math.sin(laR))/(Math.cos(alt)*Math.cos(laR));
+  let az=Math.acos(Math.max(-1,Math.min(1,cAz)));
+  if(Math.sin(haR)>0) az=2*Math.PI-az;
+  return{alt:r2d(alt),az:r2d(az)};
+}
+
+// Alt/Az → Three.js (+X=East,+Y=Up,-Z=North)
+function aaz(alt,az,r=1){
+  const a=d2r(alt),z=d2r(az);
+  return new THREE.Vector3(r*Math.cos(a)*Math.sin(z),r*Math.sin(a),-r*Math.cos(a)*Math.cos(z));
+}
+
+function sunPos(jd){
+  const n=jd-2451545,L=mod360(280.460+0.9856474*n),g=d2r(mod360(357.528+0.9856003*n));
+  const eL=mod360(L+1.915*Math.sin(g)+0.020*Math.sin(2*g));
+  const eps=d2r(23.4393-0.0000004*n),lR=d2r(eL);
+  return{ra:mod360(r2d(Math.atan2(Math.cos(eps)*Math.sin(lR),Math.cos(lR)))),dec:r2d(Math.asin(Math.sin(eps)*Math.sin(lR)))};
+}
+function sunAlt(jd,lat,lon){const s=sunPos(jd);return raDecToAltAz(s.ra,s.dec,lat,jd,lon).alt;}
+
+function moonPos(jd){
+  const D=jd-2451545,L=mod360(218.3164+13.1763966*D),M=mod360(357.5291+0.9856003*D);
+  const Mp=mod360(134.9634+13.0649929*D),F=mod360(93.2721+13.2293*D);
+  const Lr=d2r(L),Mr=d2r(M),Mpr=d2r(Mp),Fr=d2r(F);
+  const dL=6.289*Math.sin(Mpr)-1.274*Math.sin(2*Lr-Mpr)+0.658*Math.sin(2*Lr)
+           -0.214*Math.sin(2*Mpr)-0.186*Math.sin(Mr)-0.115*Math.sin(2*Fr);
+  const dB=5.128*Math.sin(Fr)+0.281*Math.sin(Mpr+Fr)-0.278*Math.sin(Mpr-Fr)-0.173*Math.sin(2*Lr-Fr);
+  const mL=mod360(L+dL),eps=d2r(23.4393-0.0000004*D),mLr=d2r(mL),mBr=d2r(dB);
+  const ra=mod360(r2d(Math.atan2(Math.sin(mLr)*Math.cos(eps)-Math.tan(mBr)*Math.sin(eps),Math.cos(mLr))));
+  const dec=r2d(Math.asin(Math.sin(mBr)*Math.cos(eps)+Math.cos(mBr)*Math.sin(eps)*Math.sin(mLr)));
+  const sL=mod360(280.460+0.9856474*D+1.915*Math.sin(d2r(mod360(357.528+0.9856003*D))));
+  const phase=(1-Math.cos(d2r(mod360(mL-sL))))/2;
+  return{ra,dec,phase,illumination:phase};
+}
+function phaseName(p){
+  if(p<0.03||p>0.97)return'New Moon';
+  if(p<0.22)return'Waxing Crescent';
+  if(p<0.28)return'First Quarter';
+  if(p<0.48)return'Waxing Gibbous';
+  if(p<0.52)return'Full Moon';
+  if(p<0.72)return'Waning Gibbous';
+  if(p<0.78)return'Last Quarter';
+  return'Waning Crescent';
+}
+
+function planetPositions(jd){
+  const T=(jd-2451545)/36525,eps=d2r(23.4393-0.013004*T);
+  const pd=[
+    {n:'Mercury',c:0xaaaaaa,s:1.2,a:0.387,e:0.20563,I:7.005,Om:48.331+1.186*T,w:77.456+1.556*T,L:mod360(252.251+149472.675*T)},
+    {n:'Venus',  c:0xffe4b5,s:1.8,a:0.723,e:0.00677,I:3.395,Om:76.680+0.901*T,w:131.563+1.048*T,L:mod360(181.980+58517.816*T)},
+    {n:'Mars',   c:0xff6633,s:1.4,a:1.524,e:0.09341,I:1.850,Om:49.558+0.772*T,w:336.060+1.827*T,L:mod360(355.433+19140.299*T)},
+    {n:'Jupiter',c:0xffd080,s:2.8,a:5.203,e:0.04849,I:1.304,Om:100.464+1.021*T,w:14.331+1.612*T,L:mod360(34.351+3034.906*T)},
+    {n:'Saturn', c:0xe8c070,s:2.4,a:9.537,e:0.05551,I:2.489,Om:113.665+0.784*T,w:93.057+1.969*T,L:mod360(50.077+1222.114*T)},
+  ];
+  const sL=d2r(mod360(280.460+0.9856474*(jd-2451545)+1.915*Math.sin(d2r(mod360(357.528+0.9856003*(jd-2451545))))));
+  const eX=-Math.cos(sL),eY=-Math.sin(sL);
+  return pd.map(p=>{
+    let M=mod360(p.L-p.w);let E=d2r(M);
+    for(let i=0;i<8;i++)E=d2r(M)+p.e*Math.sin(E);
+    const nu=2*Math.atan2(Math.sqrt(1+p.e)*Math.sin(E/2),Math.sqrt(1-p.e)*Math.cos(E/2));
+    const r=p.a*(1-p.e*Math.cos(E));
+    const OR=d2r(p.Om),IR=d2r(p.I),wR=d2r(p.w-p.Om);
+    const xH=r*(Math.cos(OR)*Math.cos(nu+wR)-Math.sin(OR)*Math.sin(nu+wR)*Math.cos(IR));
+    const yH=r*(Math.sin(OR)*Math.cos(nu+wR)+Math.cos(OR)*Math.sin(nu+wR)*Math.cos(IR));
+    const zH=r*Math.sin(nu+wR)*Math.sin(IR);
+    const xG=xH-eX,yG=yH-eY,zG=zH;
+    const eLn=Math.atan2(yG,xG),eLt=Math.atan2(zG,Math.sqrt(xG*xG+yG*yG));
+    const ra=mod360(r2d(Math.atan2(Math.sin(eLn)*Math.cos(eps)-Math.tan(eLt)*Math.sin(eps),Math.cos(eLn))));
+    const dec=r2d(Math.asin(Math.sin(eLt)*Math.cos(eps)+Math.cos(eLt)*Math.sin(eps)*Math.sin(eLn)));
+    return{name:p.n,color:p.c,sz:p.s,ra,dec};
+  });
+}
+
+function galToEq(lDeg,bDeg){
+  const l=d2r(lDeg),b=d2r(bDeg);
+  const gx=Math.cos(b)*Math.cos(l),gy=Math.cos(b)*Math.sin(l),gz=Math.sin(b);
+  const ex=-0.0548756*gx+0.4941094*gy-0.8676661*gz;
+  const ey=-0.8734371*gx-0.4448296*gy-0.1980763*gz;
+  const ez=-0.4838350*gx+0.7469822*gy+0.4559837*gz;
+  return{ra:mod360(r2d(Math.atan2(ey,ex))),dec:r2d(Math.asin(Math.max(-1,Math.min(1,ez))))};
+}
+
+// FoV computation
+const SENSORS={ff:[36,24],apsc:[23.5,15.6],m43:[17.3,13]};
+function getFoV(focalMM,sensorKey){
+  const [sw,sh]=SENSORS[sensorKey]||SENSORS.ff;
+  return{h:r2d(2*Math.atan(sw/(2*focalMM))),v:r2d(2*Math.atan(sh/(2*focalMM)))};
+}
+
+// ═══════════════════════════════════════════════════════
+// TERRAIN / HORIZON
+// ═══════════════════════════════════════════════════════
+// Great-circle point at bearing(deg) and distance(km) from lat/lon
+function destPoint(lat,lon,bearing,distKm){
+  const R=6371,δ=distKm/R,θ=d2r(bearing),φ1=d2r(lat),λ1=d2r(lon);
+  const φ2=Math.asin(Math.sin(φ1)*Math.cos(δ)+Math.cos(φ1)*Math.sin(δ)*Math.cos(θ));
+  const λ2=λ1+Math.atan2(Math.sin(θ)*Math.sin(δ)*Math.cos(φ1),Math.cos(δ)-Math.sin(φ1)*Math.sin(φ2));
+  return{lat:r2d(φ2),lon:r2d(λ2)};
+}
+
+async function fetchHorizonProfile(lat,lon,onProgress){
+  setTerrainStatus('Fetching terrain…');
+  const cacheKey=`horizon_${lat.toFixed(2)}_${lon.toFixed(2)}`;
+  const cached=localStorage.getItem(cacheKey);
+  if(cached){
+    const {ts,data}=JSON.parse(cached);
+    if(Date.now()-ts<86400000){setTerrainStatus('Terrain: cached ✓');return data;}
+  }
+
+  const AZIMUTHS=36; // every 10°
+  const DISTS=[2,5,12,30,70]; // km
+
+  // Build list of all points: [az, dist, lat2, lon2]
+  const points=[];
+  for(let i=0;i<AZIMUTHS;i++){
+    const az=i*(360/AZIMUTHS);
+    for(const d of DISTS){
+      const p=destPoint(lat,lon,az,d);
+      points.push({az,dist:d,lat:p.lat,lon:p.lon});
+    }
+  }
+  // Add observer elevation
+  points.push({az:0,dist:0,lat,lon,isObserver:true});
+
+  // Batch into 100-point API calls
+  const BATCH=99;
+  const batches=[];
+  for(let i=0;i<points.length;i+=BATCH) batches.push(points.slice(i,i+BATCH));
+
+  const elevations=new Array(points.length).fill(0);
+  for(let b=0;b<batches.length;b++){
+    onProgress&&onProgress(`Terrain ${b+1}/${batches.length}…`);
+    const locs=batches[b].map(p=>`${p.lat.toFixed(5)},${p.lon.toFixed(5)}`).join('|');
+    try{
+      const r=await fetch(`https://api.opentopodata.org/v1/srtm90m?locations=${locs}`);
+      const j=await r.json();
+      j.results.forEach((res,idx)=>{elevations[b*BATCH+idx]=res.elevation||0;});
+    }catch(e){/* fall back to 0 */}
+    if(b<batches.length-1) await new Promise(r=>setTimeout(r,1100)); // rate limit
+  }
+
+  const obsElev=elevations[points.length-1]||0;
+
+  // Compute max horizon angle per azimuth
+  const profile=[];
+  for(let i=0;i<AZIMUTHS;i++){
+    let maxAngle=0;
+    for(let di=0;di<DISTS.length;di++){
+      const idx=i*DISTS.length+di;
+      const elev=elevations[idx];
+      const distM=DISTS[di]*1000;
+      // account for Earth's curvature
+      const angle=r2d(Math.atan2(elev-obsElev,distM))-r2d(DISTS[di]/12742);
+      if(angle>maxAngle) maxAngle=angle;
+    }
+    const az=i*(360/AZIMUTHS);
+    profile.push({az,elevation:Math.max(0,maxAngle)});
+  }
+
+  // Close the loop
+  profile.push({az:360,elevation:profile[0].elevation});
+
+  localStorage.setItem(cacheKey,JSON.stringify({ts:Date.now(),data:profile}));
+  setTerrainStatus(`Terrain loaded ✓ (obs ${Math.round(obsElev)}m)`);
+  return profile;
+}
+
+function setTerrainStatus(msg){
+  document.getElementById('terrain-status').textContent=msg;
+}
+
+// Interpolate horizon elevation for arbitrary azimuth
+function horizonElevAt(profile,az){
+  if(!profile||profile.length<2) return 0;
+  const n=profile.length-1;
+  const step=360/n;
+  const i=Math.floor(mod360(az)/step)%n;
+  const t=(mod360(az)%step)/step;
+  const a=profile[i]||profile[0];
+  const b=profile[(i+1)%n]||profile[0];
+  return a.elevation*(1-t)+b.elevation*t;
+}
+
+// ═══════════════════════════════════════════════════════
+// STAR CATALOG
+// ═══════════════════════════════════════════════════════
+const SC={O:0x9bb0ff,B:0xaabfff,A:0xcad7ff,F:0xf8f7ff,G:0xfff4ea,K:0xffd2a1,M:0xffcc6f};
+// [ra, dec, mag, spectral, name]
+const STARS=[
+  [101.29,-16.72,-1.46,'A','Sirius'],[95.99,-52.70,-0.72,'F','Canopus'],
+  [219.90,-60.84,-0.27,'G','α Centauri'],[213.92,19.18,-0.04,'K','Arcturus'],
+  [279.23,38.78,0.03,'A','Vega'],[79.17,45.99,0.08,'G','Capella'],
+  [78.63,-8.20,0.13,'B','Rigel'],[114.83,5.22,0.34,'F','Procyon'],
+  [88.79,7.41,0.45,'M','Betelgeuse'],[24.43,-57.24,0.45,'B','Achernar'],
+  [210.96,-60.37,0.61,'B','Hadar'],[297.70,8.87,0.76,'A','Altair'],
+  [186.65,-63.10,0.77,'B','Acrux'],[68.98,16.51,0.87,'K','Aldebaran'],
+  [247.35,-26.43,0.91,'M','Antares'],[201.30,-11.16,0.97,'B','Spica'],
+  [116.33,28.03,1.16,'K','Pollux'],[344.41,-29.62,1.17,'A','Fomalhaut'],
+  [310.36,45.28,1.25,'A','Deneb'],[191.93,-59.69,1.25,'B','Mimosa'],
+  [152.09,11.97,1.35,'B','Regulus'],[104.66,-28.97,1.50,'B','Adhara'],
+  [113.65,31.89,1.58,'A','Castor'],[263.40,-37.10,1.62,'B','Shaula'],
+  [187.79,-57.11,1.64,'M','Gacrux'],[81.28,6.35,1.64,'B','Bellatrix'],
+  [81.57,28.61,1.65,'B','Elnath'],[84.05,-1.20,1.70,'B','Alnilam'],
+  [85.19,-1.94,1.74,'O','Alnitak'],[84.91,-2.60,2.23,'O','Mintaka'],
+  [37.95,89.26,2.02,'F','Polaris'],[206.88,49.31,1.77,'A','Alioth'],
+  [210.96,60.37,2.04,'A','Mizar'],[165.93,61.75,1.79,'K','Dubhe'],
+  [178.46,53.69,2.37,'A','Merak'],[220.48,74.16,2.08,'K','Kochab'],
+  [297.05,-40.61,1.85,'A','Kaus Australis'],[283.82,-26.30,2.02,'A','Nunki'],
+  [330.95,-45.95,1.94,'B','Peacock'],[309.91,-56.73,2.17,'K','Al Nair'],
+  [51.08,49.86,1.80,'F','Mirphak'],[10.68,56.54,2.24,'K','Schedar'],
+  [177.26,14.57,2.14,'K','Denebola'],[99.43,25.13,1.93,'A','Alhena'],
+  [233.67,26.71,2.22,'A','Alphecca'],[247.35,-26.43,0.91,'M','Antares'],
+  [241.36,-19.81,2.30,'B','Dschubba'],[262.96,-60.38,1.92,'F','Atria'],
+  [272.15,-50.09,1.85,'B','Epsilon Sgr'],[286.35,13.86,2.72,'K','Tarazed'],
+  [305.56,40.26,2.23,'K','Sadr'],[10.13,41.27,2.01,'B','Alpheratz'],
+  [139.27,-59.51,1.86,'F','Avior'],[246.00,-26.43,2.62,'B','Graffias'],
+  [80.89,-69.76,0.40,'A','LMC'],[13.16,-72.80,2.70,'F','SMC'],
+];
+
+const DSO=[
+  {n:'M31 Andromeda',ra:10.68,dec:41.27,t:'galaxy',m:3.4},
+  {n:'M42 Orion Neb.',ra:83.82,dec:-5.39,t:'nebula',m:4.0},
+  {n:'M45 Pleiades',ra:56.75,dec:24.12,t:'cluster',m:1.6},
+  {n:'M8 Lagoon',ra:270.92,dec:-24.38,t:'nebula',m:6.0},
+  {n:'M16 Eagle',ra:274.70,dec:-13.78,t:'nebula',m:6.4},
+  {n:'M17 Swan',ra:275.20,dec:-16.18,t:'nebula',m:6.0},
+  {n:'M22 Sgr GC',ra:279.10,dec:-23.90,t:'globular',m:5.1},
+  {n:'M13 Hercules',ra:250.42,dec:36.46,t:'globular',m:5.8},
+  {n:'M20 Trifid',ra:270.63,dec:-23.03,t:'nebula',m:6.3},
+  {n:'M27 Dumbbell',ra:299.90,dec:22.72,t:'nebula',m:7.5},
+  {n:'M51 Whirlpool',ra:202.47,dec:47.20,t:'galaxy',m:8.4},
+  {n:'M57 Ring',ra:283.40,dec:33.03,t:'nebula',m:8.8},
+  {n:'M33 Triangulum',ra:23.46,dec:30.66,t:'galaxy',m:5.7},
+  {n:'M81 Bode\'s',ra:148.89,dec:69.07,t:'galaxy',m:6.9},
+  {n:'M4 Globular',ra:245.90,dec:-26.53,t:'globular',m:5.6},
+  {n:'M7 Ptolemy',ra:268.46,dec:-34.79,t:'cluster',m:3.3},
+  {n:'Carina Nebula',ra:160.99,dec:-59.87,t:'nebula',m:1.0},
+  {n:'NGC 7000 N.Am.',ra:313.58,dec:44.53,t:'nebula',m:4.0},
+  {n:'Rho Oph',ra:246.96,dec:-24.45,t:'nebula',m:5.0},
+];
+
+const CONST_LINES=[
+  // Orion
+  [88.79,7.41,81.28,6.35],[88.79,7.41,84.05,-1.20],[81.28,6.35,84.91,-2.60],
+  [84.91,-2.60,84.05,-1.20],[84.05,-1.20,85.19,-1.94],[78.63,-8.20,84.91,-2.60],
+  // UMa
+  [165.93,61.75,178.46,53.69],[178.46,53.69,193.51,55.96],[193.51,55.96,200.98,54.93],
+  [200.98,54.93,206.88,49.31],[206.88,49.31,210.96,60.37],[210.96,60.37,218.00,67.00],
+  // Cassiopeia
+  [2.30,59.15,10.13,56.54],[10.13,56.54,14.18,60.72],[14.18,60.72,21.45,60.24],[21.45,60.24,28.60,63.67],
+  // Scorpius
+  [241.36,-19.81,247.35,-26.43],[247.35,-26.43,252.97,-34.29],[252.97,-34.29,263.40,-37.10],
+  // Cygnus
+  [310.36,45.28,305.56,40.26],[305.56,40.26,292.68,27.96],
+  // Sagittarius teapot
+  [283.82,-26.30,272.15,-50.09],[272.15,-50.09,275.20,-16.18],[275.20,-16.18,283.82,-26.30],
+];
+
+// ═══════════════════════════════════════════════════════
+// THREE.JS
+// ═══════════════════════════════════════════════════════
+const R=500;
+let scene,cam,renderer,ctrl;
+let gStars,gMW,gHorizon,gPlanets,gDSO,gConst,gGrid,gSilhouette;
+let raycaster,mouseV=new THREE.Vector2();
+let hoverable=[];
+let currentHorizonProfile=null;
+let currentLat,currentLon,currentJd;
+
+function initThree(){
+  const wrap=document.getElementById('sky-wrap');
+  renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setClearColor(0x00000a);
+  wrap.appendChild(renderer.domElement);
+  resizeRenderer();
+
+  scene=new THREE.Scene();
+  cam=new THREE.PerspectiveCamera(75,1,0.1,2000);
+  cam.position.set(0,0.01,0.1);
+  cam.lookAt(0,0.08,-1); // slightly above horizon
+
+  ctrl=new OrbitControls(cam,renderer.domElement);
+  ctrl.enableDamping=true;ctrl.dampingFactor=0.06;
+  ctrl.minDistance=0.01;ctrl.maxDistance=4;ctrl.enablePan=false;
+
+  gStars=new THREE.Group();gMW=new THREE.Group();gHorizon=new THREE.Group();
+  gPlanets=new THREE.Group();gDSO=new THREE.Group();gConst=new THREE.Group();
+  gGrid=new THREE.Group();gSilhouette=new THREE.Group();
+  [gStars,gMW,gHorizon,gPlanets,gDSO,gConst,gGrid,gSilhouette].forEach(g=>scene.add(g));
+
+  raycaster=new THREE.Raycaster();
+  renderer.domElement.addEventListener('mousemove',onHover);
+  renderer.domElement.addEventListener('click',onClickSky);
+  window.addEventListener('resize',resizeRenderer);
+
+  document.getElementById('loading-overlay').style.display='none';
+  (function loop(){requestAnimationFrame(loop);ctrl.update();renderer.render(scene,cam);})();
+}
+
+function resizeRenderer(){
+  const wrap=document.getElementById('sky-wrap');
+  const w=wrap.clientWidth,h=wrap.clientHeight;
+  renderer.setSize(w,h);
+  if(cam){cam.aspect=w/h;cam.updateProjectionMatrix();}
+}
+
+// ─── Build scene ───────────────────────────────────────
+function buildScene(lat,lon,jd,profile){
+  [gStars,gMW,gHorizon,gPlanets,gDSO,gConst,gGrid,gSilhouette].forEach(g=>{while(g.children.length)g.remove(g.children[0]);});
+  hoverable=[];
+
+  buildGround(profile);
+  if(document.getElementById('l-stars').checked) buildStars(lat,lon,jd);
+  if(document.getElementById('l-mw').checked)    buildMilkyWay(lat,lon,jd);
+  if(document.getElementById('l-const').checked) buildConstellations(lat,lon,jd);
+  if(document.getElementById('l-dso').checked)   buildDSO(lat,lon,jd);
+  if(document.getElementById('l-moon').checked)  buildBodies(lat,lon,jd);
+  if(document.getElementById('l-grid').checked)  buildGrid();
+
+  // Point camera toward galactic center direction
+  const gc=raDecToAltAz(266.405,-28.936,lat,jd,lon);
+  const gcXYZ=aaz(Math.max(gc.alt,5),gc.az,1);
+  ctrl.target.set(gcXYZ.x,gcXYZ.y,gcXYZ.z);
+  cam.position.set(0,0.01,0.1);
+  ctrl.update();
+}
+
+function buildGround(profile){
+  // Sky dome interior background
+  const skyGeo=new THREE.SphereGeometry(R*0.99,64,32);
+  skyGeo.scale(-1,1,1);
+  const skyMat=new THREE.MeshBasicMaterial({color:0x00000e,side:THREE.BackSide});
+  gHorizon.add(new THREE.Mesh(skyGeo,skyMat));
+
+  // Ground plane
+  const gd=new THREE.CircleGeometry(R*0.98,128);
+  const gm=new THREE.MeshBasicMaterial({color:0x020803,side:THREE.DoubleSide});
+  const gnd=new THREE.Mesh(gd,gm); gnd.rotation.x=Math.PI/2; gnd.position.y=-0.2;
+  gHorizon.add(gnd);
+
+  // Horizon ring
+  const hpts=[];for(let a=0;a<=360;a+=1)hpts.push(aaz(0,a,R*0.97));
+  gHorizon.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(hpts),
+    new THREE.LineBasicMaterial({color:0x1a3a1a,transparent:true,opacity:0.7})));
+
+  // Terrain silhouette if profile available
+  if(profile&&profile.length>1){
+    buildTerrainSilhouette(profile);
+  }
+
+  // Cardinal labels
+  const cards=[['N',0],['E',90],['S',180],['W',270]];
+  for(const [lbl,az] of cards){
+    const sp=mkTextSprite(lbl,'#44aa44',28);
+    sp.position.copy(aaz(4,az,R*0.88));sp.scale.set(14,7,1);
+    gHorizon.add(sp);
+  }
+}
+
+function buildTerrainSilhouette(profile){
+  // Create a silhouette mesh: for each azimuth, a quad from 0 to terrain elevation
+  const N=profile.length-1;
+  const verts=[],indices=[];
+  for(let i=0;i<N;i++){
+    const az1=profile[i].az,az2=profile[i+1].az;
+    const el1=Math.max(0,profile[i].elevation);
+    const el2=Math.max(0,profile[i+1].elevation);
+    const v0=aaz(-2,az1,R*0.96);   // ground
+    const v1=aaz(-2,az2,R*0.96);
+    const v2=aaz(el2+0.3,az2,R*0.96); // top right
+    const v3=aaz(el1+0.3,az1,R*0.96); // top left
+    const base=i*4;
+    verts.push(v0.x,v0.y,v0.z, v1.x,v1.y,v1.z, v2.x,v2.y,v2.z, v3.x,v3.y,v3.z);
+    indices.push(base,base+1,base+2, base,base+2,base+3);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mat=new THREE.MeshBasicMaterial({color:0x0a120a,side:THREE.DoubleSide,depthWrite:true});
+  gSilhouette.add(new THREE.Mesh(geo,mat));
+
+  // Horizon line on top of silhouette
+  const lpts=profile.map(p=>aaz(Math.max(0,p.elevation)+0.4,p.az,R*0.96));
+  lpts.push(lpts[0]);
+  gSilhouette.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(lpts),
+    new THREE.LineBasicMaterial({color:0x2a4a2a,transparent:true,opacity:0.9})));
+}
+
+function buildGrid(){
+  const mat=new THREE.LineBasicMaterial({color:0x0d1e2e,transparent:true,opacity:0.55});
+  for(const alt of[10,20,30,45,60,75]){
+    const p=[];for(let az=0;az<=360;az+=2)p.push(aaz(alt,az,R*0.97));
+    gGrid.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),mat));
+  }
+  for(let az=0;az<360;az+=15){
+    const p=[];for(let a=0;a<=90;a+=2)p.push(aaz(a,az,R*0.97));
+    gGrid.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),mat));
+  }
+}
+
+function buildMilkyWay(lat,lon,jd){
+  const N=25000;
+  const pos=[],col=[];
+  for(let i=0;i<N;i++){
+    const l=Math.random()*360;
+    const distFromCore=Math.min(l,360-l); // 0 at center, 180 at anticenter
+    // Width of band: wider toward core
+    const bw=2.5+7*Math.exp(-distFromCore/80)+Math.random()*2;
+    const b=gasRand()*bw;
+    if(Math.abs(b)>20) continue;
+    const eq=galToEq(l,b);
+    const p=raDecToAltAz(eq.ra,eq.dec,lat,jd,lon);
+    if(p.alt<-3) continue;
+    const horEl=horizonElevAt(currentHorizonProfile,p.az);
+    if(p.alt<horEl-1) continue;
+    const v=aaz(p.alt,p.az,R*0.97);
+    pos.push(v.x,v.y,v.z);
+    // Brightness peaks near core and mid-arm
+    const coreBrightness=Math.exp(-distFromCore*distFromCore/2500);
+    const latFade=Math.exp(-b*b/(bw*bw));
+    const br=0.35+0.65*coreBrightness*latFade;
+    // Colour: warm near core, cooler elsewhere
+    const warm=coreBrightness*0.5;
+    col.push(br*(0.55+warm*0.3),br*(0.60+warm*0.1),br*0.80);
+  }
+  if(pos.length<3) return;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  gMW.add(new THREE.Points(geo,new THREE.PointsMaterial({
+    size:1.6,vertexColors:true,transparent:true,opacity:0.7,
+    depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:false,
+  })));
+
+  // Core glow
+  const gc=raDecToAltAz(266.405,-28.936,lat,jd,lon);
+  if(gc.alt>horizonElevAt(currentHorizonProfile,gc.az)){
+    const xyz=aaz(gc.alt,gc.az,R*0.97);
+    gMW.add(glowSprite(xyz,0xffdd88,200,0.35));
+    gMW.add(glowSprite(xyz,0xffaa44,80,0.6));
+  }
+}
+
+function gasRand(){
+  let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+}
+
+function buildStars(lat,lon,jd){
+  const pos=[],col=[],sz=[];
+  const named=[];
+  for(const [ra,dec,mag,sp,name] of STARS){
+    const p=raDecToAltAz(ra,dec,lat,jd,lon);
+    if(p.alt<horizonElevAt(currentHorizonProfile,p.az)-1) continue;
+    const xyz=aaz(p.alt,p.az,R*0.95);
+    pos.push(xyz.x,xyz.y,xyz.z);
+    const c=new THREE.Color(SC[sp]||0xffffff); col.push(c.r,c.g,c.b);
+    sz.push(Math.max(1.5,9-mag*1.8));
+    named.push({name,ra,dec,mag,sp,alt:p.alt,az:p.az});
+  }
+  if(!pos.length) return;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  geo.setAttribute('size',new THREE.Float32BufferAttribute(sz,1));
+  const mat=new THREE.ShaderMaterial({
+    vertexShader:`attribute float size;attribute vec3 color;varying vec3 vC;
+    void main(){vC=color;vec4 mv=modelViewMatrix*vec4(position,1.);
+    gl_PointSize=size*(400./-mv.z);gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`varying vec3 vC;
+    void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;
+    float a=1.-smoothstep(.15,.5,d);gl_FragColor=vec4(vC,a);}`,
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  });
+  const pts=new THREE.Points(geo,mat);
+  pts.userData={starData:named};
+  gStars.add(pts); hoverable.push(pts);
+
+  // Labels for brightest
+  for(const s of named){
+    if(s.name&&s.mag<1.5&&s.alt>horizonElevAt(currentHorizonProfile,s.az)+2){
+      const sp=mkTextSprite(s.name,'#667799',13);
+      sp.position.copy(aaz(s.alt+1.5,s.az,R*0.93));sp.scale.set(16,5,1);
+      gStars.add(sp);
+    }
+  }
+
+  // Faint background stars
+  const bp=[],bc=[];
+  for(let i=0;i<10000;i++){
+    const alt=Math.random()*90,az=Math.random()*360;
+    if(alt<horizonElevAt(currentHorizonProfile,az)-1) continue;
+    const v=aaz(alt,az,R*0.96); bp.push(v.x,v.y,v.z);
+    const br=0.2+Math.random()*0.5; bc.push(br,br,br+Math.random()*0.1);
+  }
+  const bg=new THREE.BufferGeometry();
+  bg.setAttribute('position',new THREE.Float32BufferAttribute(bp,3));
+  bg.setAttribute('color',new THREE.Float32BufferAttribute(bc,3));
+  gStars.add(new THREE.Points(bg,new THREE.PointsMaterial({
+    size:0.9,vertexColors:true,transparent:true,opacity:0.65,
+    depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:false,
+  })));
+}
+
+function buildConstellations(lat,lon,jd){
+  const mat=new THREE.LineBasicMaterial({color:0x1a3066,transparent:true,opacity:0.6});
+  for(const [r1,d1,r2,d2] of CONST_LINES){
+    const p1=raDecToAltAz(r1,d1,lat,jd,lon),p2=raDecToAltAz(r2,d2,lat,jd,lon);
+    if(p1.alt<-5||p2.alt<-5) continue;
+    gConst.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([aaz(p1.alt,p1.az,R*0.93),aaz(p2.alt,p2.az,R*0.93)]),mat));
+  }
+}
+
+function buildDSO(lat,lon,jd){
+  const tc={galaxy:0xffcc88,nebula:0x88ffaa,globular:0xffaaff,cluster:0x88ccff};
+  for(const obj of DSO){
+    const p=raDecToAltAz(obj.ra,obj.dec,lat,jd,lon);
+    if(p.alt<horizonElevAt(currentHorizonProfile,p.az)-1) continue;
+    const xyz=aaz(p.alt,p.az,R*0.94);
+    const sp=glowSprite(xyz,tc[obj.t]||0xffffff,28,0.8);
+    sp.userData={name:obj.n,type:obj.t,mag:obj.m,alt:p.alt,az:p.az};
+    gDSO.add(sp); hoverable.push(sp);
+  }
+}
+
+function buildBodies(lat,lon,jd){
+  // Moon
+  const m=moonPos(jd),mp=raDecToAltAz(m.ra,m.dec,lat,jd,lon);
+  const mxyz=aaz(mp.alt,mp.az,R*0.92);
+  const ms=glowSprite(mxyz,0xddeeff,65,mp.alt>0?1.0:0.3);
+  ms.userData={name:'Moon',type:'moon',alt:mp.alt,az:mp.az,phase:m.phase,
+    illumination:Math.round(m.illumination*100),phaseName:phaseName(m.phase)};
+  gPlanets.add(ms); if(mp.alt>0) hoverable.push(ms);
+  const ml=mkTextSprite(`Moon (${phaseName(m.phase)})`,mp.alt>0?'#aaddff':'#334455',14);
+  ml.position.copy(aaz(mp.alt+3,mp.az,R*0.91)); ml.scale.set(24,5,1); gPlanets.add(ml);
+
+  // Planets
+  for(const pl of planetPositions(jd)){
+    const pp=raDecToAltAz(pl.ra,pl.dec,lat,jd,lon);
+    const ps=glowSprite(aaz(pp.alt,pp.az,R*0.92),pl.color,pl.sz*18,pp.alt>0?1.0:0.25);
+    ps.userData={name:pl.name,type:'planet',alt:pp.alt,az:pp.az};
+    gPlanets.add(ps); if(pp.alt>0) hoverable.push(ps);
+    const pl2=mkTextSprite(pl.name,'#ccaa44',13);
+    pl2.position.copy(aaz(pp.alt+2,pp.az,R*0.91)); pl2.scale.set(14,5,1); gPlanets.add(pl2);
+  }
+
+  // Sun (below horizon reference)
+  const sp2=sunPos(jd),spp=raDecToAltAz(sp2.ra,sp2.dec,lat,jd,lon);
+  const ss=glowSprite(aaz(spp.alt,spp.az,R*0.92),0xffff44,60,spp.alt>0?1.0:0.15);
+  ss.userData={name:'Sun',type:'sun',alt:spp.alt,az:spp.az};
+  gPlanets.add(ss); if(spp.alt>0) hoverable.push(ss);
+}
+
+function glowSprite(pos,color,size,opacity){
+  const cv=document.createElement('canvas'); cv.width=cv.height=64;
+  const ctx=cv.getContext('2d');
+  const c=new THREE.Color(color);
+  const r=Math.round(c.r*255),g=Math.round(c.g*255),b=Math.round(c.b*255);
+  const gr=ctx.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,`rgba(${r},${g},${b},1)`);
+  gr.addColorStop(0.4,`rgba(${r},${g},${b},0.5)`);
+  gr.addColorStop(1,`rgba(${r},${g},${b},0)`);
+  ctx.fillStyle=gr; ctx.fillRect(0,0,64,64);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({
+    map:new THREE.CanvasTexture(cv),transparent:true,opacity,
+    blending:THREE.AdditiveBlending,depthWrite:false,
+  }));
+  sp.position.copy(pos); sp.scale.setScalar(size);
+  return sp;
+}
+
+function mkTextSprite(text,color,fs){
+  const cv=document.createElement('canvas'); cv.width=256; cv.height=64;
+  const ctx=cv.getContext('2d');
+  ctx.font=`${fs}px Arial`; ctx.fillStyle=color;
+  ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(text,128,32);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false}));
+  return sp;
+}
+
+// ─── Interaction ───────────────────────────────────────
+const ttp=document.getElementById('tooltip');
+function onHover(e){
+  const rect=renderer.domElement.getBoundingClientRect();
+  mouseV.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+  raycaster.setFromCamera(mouseV,cam);
+  const sprites=hoverable.filter(o=>o.isSprite);
+  const hits=raycaster.intersectObjects(sprites);
+  if(hits.length){
+    const d=hits[0].object.userData;
+    ttp.style.display='block';
+    ttp.style.left=(e.clientX-260+8)+'px';
+    ttp.style.top=(e.clientY-rect.top-10)+'px';
+    let h=`<strong>${d.name||''}</strong>`;
+    if(d.type) h+=`<br><em>${d.type}</em>`;
+    if(d.alt!==undefined) h+=`<br>Alt ${d.alt.toFixed(1)}°  Az ${d.az.toFixed(1)}°`;
+    if(d.illumination!==undefined) h+=`<br>${d.phaseName}  ${d.illumination}% lit`;
+    if(d.mag!==undefined) h+=`<br>Mag ${d.mag}`;
+    ttp.innerHTML=h;
+  } else { ttp.style.display='none'; }
+}
+function onClickSky(e){
+  const rect=renderer.domElement.getBoundingClientRect();
+  mouseV.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+  raycaster.setFromCamera(mouseV,cam);
+  const hits=raycaster.intersectObjects(hoverable.filter(o=>o.isSprite));
+  if(hits.length){
+    const d=hits[0].object.userData;
+    let msg=d.name;
+    if(d.type) msg+=` (${d.type})`;
+    if(d.alt!==undefined) msg+=` | Alt ${d.alt.toFixed(2)}°  Az ${d.az.toFixed(2)}°`;
+    if(d.illumination!==undefined) msg+=` | ${d.phaseName}, ${d.illumination}% illuminated`;
+    document.getElementById('info-bar').textContent=msg;
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// PANORAMIC 2D CHART
+// ═══════════════════════════════════════════════════════
+let fovCenterAz=180; // draggable center of FoV in panorama
+let panoPanOffset=0; // panorama scroll
+let panoIsDraggingFov=false,panoIsPanning=false,panoDragStartX=0;
+
+function drawPanorama(lat,lon,jd,profile){
+  const canvas=document.getElementById('pano-canvas');
+  const wrap=document.getElementById('pano-wrap');
+  canvas.width=wrap.clientWidth; canvas.height=wrap.clientHeight;
+  const W=canvas.width,H=canvas.height;
+  const ctx=canvas.getContext('2d');
+
+  // Coordinate helpers
+  const EL_MAX=55,EL_MIN=-5;
+  const azToX=az=>((mod360(az-panoPanOffset)/360)*W);
+  const elToY=el=>H-(el-EL_MIN)/(EL_MAX-EL_MIN)*H;
+
+  // Sky gradient background
+  const skyGrad=ctx.createLinearGradient(0,0,0,H);
+  const tw=getTwilight(jd,lat,lon);
+  if(tw.q===0){skyGrad.addColorStop(0,'#1a3a6a');skyGrad.addColorStop(1,'#f47020');}
+  else if(tw.q<=2){skyGrad.addColorStop(0,'#08101a');skyGrad.addColorStop(0.6,'#0a0a1a');skyGrad.addColorStop(1,'#1a2a4a');}
+  else{skyGrad.addColorStop(0,'#020208');skyGrad.addColorStop(1,'#050512');}
+  ctx.fillStyle=skyGrad; ctx.fillRect(0,0,W,H);
+
+  // Milky Way band
+  ctx.save();
+  for(let l=0;l<360;l+=0.5){
+    const eq=galToEq(l,0);
+    const p=raDecToAltAz(eq.ra,eq.dec,lat,jd,lon);
+    const bright=Math.exp(-Math.min(l,360-l)*Math.min(l,360-l)/4000);
+    if(p.alt<EL_MIN||p.alt>EL_MAX) continue;
+    const x=azToX(p.az),y=elToY(p.alt);
+    // Band width ~ 12° in elevation space converted to pixels
+    const bwPx=12/(EL_MAX-EL_MIN)*H;
+    const grd=ctx.createRadialGradient(x,y,0,x,y,bwPx);
+    grd.addColorStop(0,`rgba(${Math.round(180+bright*60)},${Math.round(170+bright*40)},220,${0.25+bright*0.35})`);
+    grd.addColorStop(1,'rgba(100,110,180,0)');
+    ctx.fillStyle=grd; ctx.fillRect(x-bwPx,y-bwPx,bwPx*2,bwPx*2);
+  }
+  ctx.restore();
+
+  // Grid lines
+  ctx.strokeStyle='rgba(30,50,70,0.6)'; ctx.lineWidth=0.5;
+  for(const elv of[0,15,30,45]){
+    ctx.beginPath(); ctx.moveTo(0,elToY(elv)); ctx.lineTo(W,elToY(elv)); ctx.stroke();
+    ctx.fillStyle='rgba(60,100,130,0.7)'; ctx.font='9px Arial';
+    ctx.fillText(elv+'°',3,elToY(elv)-2);
+  }
+
+  // Stars (bright ones)
+  for(const [ra,dec,mag,,name] of STARS){
+    if(mag>3.5) continue;
+    const p=raDecToAltAz(ra,dec,lat,jd,lon);
+    if(p.alt<EL_MIN||p.alt>EL_MAX) continue;
+    const x=azToX(p.az),y=elToY(p.alt);
+    const r=Math.max(1,3-mag*0.5);
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fillStyle=`rgba(200,220,255,${0.7+mag<2?0.3:0})`;ctx.fill();
+  }
+
+  // Planets + Moon
+  const bodies=[...planetPositions(jd)];
+  const mn=moonPos(jd);
+  bodies.push({name:'Moon',ra:mn.ra,dec:mn.dec,color:0xddeeff,sz:2.5});
+  bodies.push({...sunPos(jd),name:'Sun',color:0xffff00,sz:3});
+  for(const b of bodies){
+    const p=raDecToAltAz(b.ra,b.dec,lat,jd,lon);
+    if(p.alt<EL_MIN||p.alt>EL_MAX) continue;
+    const x=azToX(p.az),y=elToY(p.alt);
+    const c=new THREE.Color(b.color);
+    ctx.beginPath(); ctx.arc(x,y,5,0,Math.PI*2);
+    ctx.fillStyle=`rgb(${Math.round(c.r*255)},${Math.round(c.g*255)},${Math.round(c.b*255)})`;
+    ctx.fill();
+    ctx.fillStyle='rgba(200,180,100,0.8)'; ctx.font='10px Arial';
+    ctx.fillText(b.name,x+7,y+4);
+  }
+
+  // DSO markers
+  for(const obj of DSO){
+    if(obj.m>7) continue;
+    const p=raDecToAltAz(obj.ra,obj.dec,lat,jd,lon);
+    if(p.alt<EL_MIN||p.alt>EL_MAX) continue;
+    const x=azToX(p.az),y=elToY(p.alt);
+    ctx.strokeStyle='rgba(100,200,100,0.5)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.rect(x-4,y-4,8,8); ctx.stroke();
+  }
+
+  // Terrain silhouette
+  if(profile&&profile.length>1){
+    ctx.beginPath();
+    let first=true;
+    for(let az=0;az<=360;az+=1){
+      const el=horizonElevAt(profile,az);
+      const x=azToX(az),y=elToY(el);
+      if(first){ctx.moveTo(x,y);first=false;}else ctx.lineTo(x,y);
+    }
+    ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath();
+    ctx.fillStyle='rgba(5,18,5,0.92)'; ctx.fill();
+    // Terrain edge line
+    ctx.beginPath(); first=true;
+    for(let az=0;az<=360;az+=1){
+      const el=horizonElevAt(profile,az);
+      const x=azToX(az),y=elToY(el);
+      if(first){ctx.moveTo(x,y);first=false;}else ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle='rgba(40,80,40,0.8)'; ctx.lineWidth=1.5; ctx.stroke();
+  } else {
+    // Flat horizon
+    ctx.fillStyle='rgba(5,12,5,0.92)';
+    ctx.fillRect(0,elToY(0),W,H-elToY(0));
+  }
+
+  // FoV rectangle overlay
+  if(document.getElementById('l-fov').checked&&document.getElementById('fov-show').value==='1'){
+    const focal=parseInt(document.getElementById('focal').value);
+    const sensorKey=document.getElementById('sensor').value;
+    const fov=getFoV(focal,sensorKey);
+    const fovX1=azToX(fovCenterAz-fov.h/2);
+    const fovX2=azToX(fovCenterAz+fov.h/2);
+    const fovY1=elToY(20+fov.v/2); // default aim at 20° elevation
+    const fovY2=elToY(20-fov.v/2);
+    ctx.strokeStyle='rgba(255,200,50,0.8)'; ctx.lineWidth=2;
+    ctx.setLineDash([6,4]);
+    ctx.strokeRect(Math.min(fovX1,fovX2),Math.min(fovY1,fovY2),Math.abs(fovX2-fovX1),Math.abs(fovY2-fovY1));
+    ctx.setLineDash([]);
+    ctx.fillStyle='rgba(255,200,50,0.7)'; ctx.font='11px Arial';
+    ctx.fillText(`${focal}mm FoV: ${fov.h.toFixed(0)}°×${fov.v.toFixed(0)}°`,Math.min(fovX1,fovX2)+4,Math.min(fovY1,fovY2)-3);
+  }
+
+  // Compass labels
+  const dirs=[['N',0],['NE',45],['E',90],['SE',135],['S',180],['SW',225],['W',270],['NW',315]];
+  for(const [lbl,az] of dirs){
+    const x=azToX(az);
+    ctx.fillStyle=lbl.length===1?'rgba(60,180,60,0.8)':'rgba(40,120,40,0.6)';
+    ctx.font=lbl.length===1?'bold 13px Arial':'11px Arial';
+    ctx.textAlign='center'; ctx.fillText(lbl,x,H-4);
+    // tick
+    ctx.strokeStyle='rgba(40,80,40,0.5)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x,H); ctx.lineTo(x,H-12); ctx.stroke();
+  }
+
+  // Galactic center marker
+  const gc=raDecToAltAz(266.405,-28.936,lat,jd,lon);
+  if(gc.alt>EL_MIN&&gc.alt<EL_MAX){
+    const x=azToX(gc.az),y=elToY(gc.alt);
+    ctx.strokeStyle='rgba(255,160,50,0.8)'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(x,y,8,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle='rgba(255,160,50,0.9)'; ctx.font='bold 10px Arial'; ctx.textAlign='center';
+    ctx.fillText('GC',x,y+3);
+    ctx.font='9px Arial'; ctx.fillStyle='rgba(255,160,50,0.7)';
+    ctx.fillText('Gal. Center',x,y-12);
+  }
+}
+
+function getTwilight(jd,lat,lon){
+  const a=sunAlt(jd,lat,lon);
+  if(a>0) return{q:0,label:'Day'};
+  if(a>-6) return{q:1,label:'Civil'};
+  if(a>-12) return{q:2,label:'Nautical'};
+  if(a>-18) return{q:3,label:'Astro twilight'};
+  return{q:5,label:'Astro night'};
+}
+
+// Panorama drag interactions
+function initPanoInteraction(){
+  const canvas=document.getElementById('pano-canvas');
+  canvas.addEventListener('mousedown',e=>{
+    const rect=canvas.getBoundingClientRect();
+    const x=e.clientX-rect.left;
+    const focal=parseInt(document.getElementById('focal').value);
+    const sensorKey=document.getElementById('sensor').value;
+    const fov=getFoV(focal,sensorKey);
+    const fovXCenter=(mod360(fovCenterAz-panoPanOffset)/360)*canvas.width;
+    if(Math.abs(x-fovXCenter)<fov.h/360*canvas.width+20){
+      panoIsDraggingFov=true;
+    } else if(e.shiftKey){
+      panoIsPanning=true;
+    }
+    panoDragStartX=x;
+    e.preventDefault();
+  });
+  canvas.addEventListener('mousemove',e=>{
+    if(!panoIsDraggingFov&&!panoIsPanning) return;
+    const rect=canvas.getBoundingClientRect();
+    const dx=(e.clientX-rect.left-panoDragStartX)/canvas.width*360;
+    if(panoIsDraggingFov){fovCenterAz=mod360(fovCenterAz+dx);}
+    else if(panoIsPanning){panoPanOffset=mod360(panoPanOffset+dx);}
+    panoDragStartX=e.clientX-rect.left;
+    if(currentLat!==undefined) drawPanorama(currentLat,currentLon,currentJd,currentHorizonProfile);
+  });
+  canvas.addEventListener('mouseup',()=>{panoIsDraggingFov=false;panoIsPanning=false;});
+}
+
+// ═══════════════════════════════════════════════════════
+// ANALYSIS
+// ═══════════════════════════════════════════════════════
+function computeAnalysis(lat,lon,jd){
+  const m=moonPos(jd),mp=raDecToAltAz(m.ra,m.dec,lat,jd,lon);
+  const gc=raDecToAltAz(266.405,-28.936,lat,jd,lon);
+  const tw=getTwilight(jd,lat,lon);
+
+  // Find best shooting time tonight (next 12 hours)
+  let bestJd=jd,bestScore=-1;
+  for(let dh=0;dh<12;dh+=0.25){
+    const tj=jd+dh/24;
+    const sa=sunAlt(tj,lat,lon);
+    if(sa>-12) continue;
+    const ma=raDecToAltAz(moonPos(tj).ra,moonPos(tj).dec,lat,tj,lon).alt;
+    const gcAlt=raDecToAltAz(266.405,-28.936,lat,tj,lon).alt;
+    if(gcAlt<5) continue;
+    const moonPenalty=ma>0?moonPos(tj).illumination*0.5:0;
+    const score=gcAlt/90-moonPenalty;
+    if(score>bestScore){bestScore=score;bestJd=tj;}
+  }
+
+  const gcBest=raDecToAltAz(266.405,-28.936,lat,bestJd,lon);
+  const moonIllum=Math.round(m.illumination*100);
+  const moonClass=moonIllum<25?'good':moonIllum<60?'warn':'bad';
+  const twClass=tw.q>=5?'good':tw.q>=3?'warn':'bad';
+  const gcClass=gc.alt>20?'good':gc.alt>5?'warn':'bad';
+
+  const bestDt=new Date((bestJd-2440587.5)*86400000);
+  const tzOffset=parseFloat(document.getElementById('tz').value);
+  const bestLocal=new Date(bestDt.getTime()+tzOffset*3600000);
+  const bestStr=`${String(bestLocal.getUTCHours()).padStart(2,'0')}:${String(bestLocal.getUTCMinutes()).padStart(2,'0')} local`;
+
+  document.getElementById('analysis-sec').style.display='block';
+  document.getElementById('analysis').innerHTML=`
+    <div class="${twClass}">● Sky: ${tw.label}</div>
+    <div class="${gcClass}">Galactic Center: ${gc.alt.toFixed(1)}° alt · Az ${gc.az.toFixed(0)}° (${azToCardinal(gc.az)})</div>
+    <div class="${moonClass}">Moon: ${phaseName(m.phase)} · ${moonIllum}% lit · ${mp.alt.toFixed(1)}° alt</div>
+    <div>Best time tonight: <strong>${bestScore>0?bestStr:'GC not well visible'}</strong></div>
+    ${bestScore>0?`<div class="good">↑ GC peaks at ${gcBest.alt.toFixed(1)}° · Point camera ${azToCardinal(gcBest.az)} (${gcBest.az.toFixed(0)}°)</div>`:''}
+    <div style="margin-top:4px;color:#556;font-size:10px">Milky Way core: RA 266° / Dec -29°</div>
+  `;
+}
+
+function azToCardinal(az){
+  const dirs=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+  return dirs[Math.round(mod360(az)/22.5)%16];
+}
+
+// ═══════════════════════════════════════════════════════
+// UI
+// ═══════════════════════════════════════════════════════
+function setPreset(lat,lon,name){
+  document.getElementById('lat').value=lat;
+  document.getElementById('lon').value=lon;
+  document.getElementById('place-search').value=name;
+  localStorage.removeItem(`horizon_${lat.toFixed(2)}_${lon.toFixed(2)}`);
+  currentHorizonProfile=null;
+  setTerrainStatus('Terrain: not loaded');
+}
+window.setPreset=setPreset;
+
+function setNow(){
+  const n=new Date();
+  document.getElementById('datetime').value=
+    new Date(n.getTime()-n.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  document.getElementById('tz').value=-(n.getTimezoneOffset()/60);
+}
+
+function getJd(){
+  const dtStr=document.getElementById('datetime').value;
+  const tz=parseFloat(document.getElementById('tz').value);
+  const dt=new Date(dtStr);
+  return julianDate(dt.getFullYear(),dt.getMonth()+1,dt.getDate(),dt.getHours(),dt.getMinutes(),0,tz);
+}
+
+async function renderScene(){
+  const lat=parseFloat(document.getElementById('lat').value);
+  const lon=parseFloat(document.getElementById('lon').value);
+  if(isNaN(lat)||isNaN(lon)){alert('Enter a valid location.');return;}
+  const jd=getJd();
+
+  document.getElementById('loading-overlay').style.display='flex';
+  document.getElementById('loading-sub').textContent='';
+
+  // Fetch terrain if needed
+  if(!currentHorizonProfile||currentLat!==lat||currentLon!==lon){
+    currentHorizonProfile=await fetchHorizonProfile(lat,lon,msg=>{
+      document.getElementById('loading-sub').textContent=msg;
+    });
+  }
+
+  document.getElementById('loading-sub').textContent='Building scene…';
+  currentLat=lat; currentLon=lon; currentJd=jd;
+
+  buildScene(lat,lon,jd,currentHorizonProfile);
+  drawPanorama(lat,lon,jd,currentHorizonProfile);
+  computeAnalysis(lat,lon,jd);
+
+  document.getElementById('loading-overlay').style.display='none';
+  document.getElementById('info-bar').textContent=
+    `${document.getElementById('place-search').value||lat.toFixed(3)+', '+lon.toFixed(3)} · Drag to look around · Panorama below shows full 360°`;
+}
+
+function setBestTime(){
+  const lat=parseFloat(document.getElementById('lat').value);
+  const lon=parseFloat(document.getElementById('lon').value);
+  if(isNaN(lat)||isNaN(lon)) return;
+  const jd0=getJd();
+  const tzOffset=parseFloat(document.getElementById('tz').value);
+  let bestJd=jd0,bestScore=-1;
+  for(let dh=0;dh<24;dh+=0.25){
+    const tj=jd0+dh/24;
+    const sa=sunAlt(tj,lat,lon);
+    if(sa>-12) continue;
+    const mn=moonPos(tj);
+    const ma=raDecToAltAz(mn.ra,mn.dec,lat,tj,lon).alt;
+    const gcAlt=raDecToAltAz(266.405,-28.936,lat,tj,lon).alt;
+    if(gcAlt<3) continue;
+    const score=gcAlt/90-(ma>0?mn.illumination*0.4:0);
+    if(score>bestScore){bestScore=score;bestJd=tj;}
+  }
+  if(bestScore>0){
+    const bestDt=new Date((bestJd-2440587.5)*86400000);
+    const localDt=new Date(bestDt.getTime()+tzOffset*3600000);
+    const h=String(localDt.getUTCHours()).padStart(2,'0');
+    const mn2=String(localDt.getUTCMinutes()).padStart(2,'0');
+    // Update datetime
+    const orig=new Date(document.getElementById('datetime').value);
+    orig.setHours(localDt.getUTCHours(),localDt.getUTCMinutes());
+    document.getElementById('datetime').value=orig.toISOString().slice(0,16);
+  }
+}
+
+async function searchPlace(q){
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=4`,{headers:{'Accept-Language':'en'}});
+    const data=await r.json();
+    const el=document.getElementById('search-results'); el.innerHTML='';
+    for(const item of data){
+      const div=document.createElement('div'); div.className='search-r';
+      div.textContent=item.display_name.split(',').slice(0,3).join(', ');
+      div.addEventListener('click',()=>{
+        document.getElementById('lat').value=parseFloat(item.lat).toFixed(4);
+        document.getElementById('lon').value=parseFloat(item.lon).toFixed(4);
+        document.getElementById('place-search').value=div.textContent;
+        currentHorizonProfile=null;
+        setTerrainStatus('Terrain: not loaded');
+        el.innerHTML='';
+      });
+      el.appendChild(div);
+    }
+  }catch{}
+}
+
+function setupUI(){
+  setNow();
+  document.getElementById('btn-now').addEventListener('click',setNow);
+  document.getElementById('btn-best').addEventListener('click',setBestTime);
+  document.getElementById('btn-render').addEventListener('click',renderScene);
+  document.getElementById('focal').addEventListener('change',()=>{
+    if(currentLat!==undefined) drawPanorama(currentLat,currentLon,currentJd,currentHorizonProfile);
+  });
+  document.getElementById('sensor').addEventListener('change',()=>{
+    if(currentLat!==undefined) drawPanorama(currentLat,currentLon,currentJd,currentHorizonProfile);
+  });
+  document.getElementById('fov-show').addEventListener('change',()=>{
+    if(currentLat!==undefined) drawPanorama(currentLat,currentLon,currentJd,currentHorizonProfile);
+  });
+  let st;
+  document.getElementById('place-search').addEventListener('input',e=>{
+    clearTimeout(st); const q=e.target.value.trim();
+    if(q.length<3){document.getElementById('search-results').innerHTML='';return;}
+    st=setTimeout(()=>searchPlace(q),500);
+  });
+  window.addEventListener('resize',()=>{
+    resizeRenderer();
+    if(currentLat!==undefined) drawPanorama(currentLat,currentLon,currentJd,currentHorizonProfile);
+  });
+}
+
+
+// ═══════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════
+initThree();
+initPanoInteraction();
+setupUI();
+// Auto-render Teide on load
+setTimeout(()=>{
+  setPreset(28.27,-16.64,'Teide, Tenerife');
+  renderScene();
+},300);
+</script>
+</body>
+</html>
